@@ -1,19 +1,22 @@
 import { useRef, useState } from 'react';
-import type { BandDocument, CellEvent, Grid, Note } from '../shared/types';
+import type { BandDocument, CellEvent, Grid, LegatoView, Note } from '../shared/types';
 import { copyDocument } from '../shared/copy';
 import { defaultRule } from '../features/rules';
 import { makePattern } from '../features/grid';
 import { defaultVoices } from '../features/mapping';
 import { defaultRhythm } from '../features/rhythm';
+import { DEFAULT_MAX_GLIDE } from '../features/legato';
 function initialDocument(): BandDocument {
-  return { size: 24, seed: makePattern('garden', 24), rule: structuredClone(defaultRule), voices: structuredClone(defaultVoices), rhythm: defaultRhythm() };
+  return { size: 24, seed: makePattern('garden', 24), rule: structuredClone(defaultRule), voices: structuredClone(defaultVoices), rhythm: defaultRhythm(), legato: { maxGlide: DEFAULT_MAX_GLIDE } };
 }
+const emptyLegato: LegatoView = { groups: [], lines: [], log: [] };
 export function useBand() {
   const [document, setDocument] = useState(initialDocument);
   const [grid, setGrid] = useState<Grid>(() => [...document.seed]);
   const [generation, setGeneration] = useState(0);
   const [events, setEvents] = useState<CellEvent[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [legato, setLegato] = useState<LegatoView>(emptyLegato);
   const current = useRef({ document, grid, generation });
   function updateDocument(next: BandDocument) {
     current.current.document = next;
@@ -30,6 +33,7 @@ export function useBand() {
     updateGrid([...next.grid], next.generation);
     setEvents([]);
     setNotes([]);
+    setLegato(emptyLegato);
   }
-  return { document, grid, generation, events, notes, current, updateDocument, updateGrid, setEvents, setNotes, restore };
+  return { document, grid, generation, events, notes, legato, current, updateDocument, updateGrid, setEvents, setNotes, setLegato, restore };
 }

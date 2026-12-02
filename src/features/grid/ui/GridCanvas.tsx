@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
-import type { CellEvent, Grid } from '../../../shared/types';
+import type { CellEvent, CellGroup, Grid, VoiceLine } from '../../../shared/types';
 import { regionAt } from '../../../shared/grid';
-interface Props { grid: Grid; size: number; events: CellEvent[]; disabled: boolean; onPaint: (from: number, to: number, value: number) => void }
+interface Props { grid: Grid; size: number; events: CellEvent[]; lines: VoiceLine[]; groups: CellGroup[]; disabled: boolean; onPaint: (from: number, to: number, value: number) => void }
 const colors = ['#367e89', '#d77b60', '#7472a3', '#af8d4e'];
-export function GridCanvas({ grid, size, events, disabled, onPaint }: Props) {
+export function GridCanvas({ grid, size, events, lines, groups, disabled, onPaint }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stroke = useRef<{ last: number; value: number } | null>(null);
   useEffect(() => {
@@ -36,7 +36,57 @@ export function GridCanvas({ grid, size, events, disabled, onPaint }: Props) {
     context.moveTo(canvas.width / 2, 0); context.lineTo(canvas.width / 2, canvas.height);
     context.moveTo(0, canvas.height / 2); context.lineTo(canvas.width, canvas.height / 2);
     context.stroke();
-  }, [grid, size, events]);
+    // 仅角相触的群体之间画虚线，提示它们并未合并。
+    const groupOf = new Map(groups.map(group => [group.id, group]));
+    const lined = new Set(lines.map(line => line.group));
+    context.strokeStyle = '#93a2b1';
+    context.lineWidth = 1.2;
+    context.setLineDash([2, 4]);
+    for (const group of groups) {
+      for (const other of group.touch) {
+        if (other <= group.id || (!lined.has(group.id) && !lined.has(other))) continue;
+        const target = groupOf.get(other);
+        if (!target) continue;
+        context.beginPath();
+        context.moveTo((group.cx + 0.5) * step, (group.cy + 0.5) * step);
+        context.lineTo((target.cx + 0.5) * step, (target.cy + 0.5) * step);
+        context.stroke();
+      }
+    }
+    context.setLineDash([]);
+    // 在群体质心画声线徽标；同一群体多条声线（合并）时横向排开。
+    const onGroup = new Map<number, VoiceLine[]>();
+    for (const line of lines) {
+      const bag = onGroup.get(line.group) ?? [];
+      bag.push(line);
+      onGroup.set(line.group, bag);
+    }
+    for (const [groupId, bag] of onGroup) {
+      const group = groupOf.get(groupId);
+      if (!group) continue;
+      bag.forEach((line, order) => {
+        const offset = (order - (bag.length - 1) / 2) * step * 0.9;
+        const px = (group.cx + 0.5) * step + offset;
+        const py = (group.cy + 0.5) * step;
+        context.beginPath();
+        context.arc(px, py, step * 0.4, 0, Math.PI * 2);
+        context.fillStyle = colors[line.region];
+        context.globalAlpha = 0.94;
+        context.fill();
+        context.globalAlpha = 1;
+        if (line.pinned) {
+          context.lineWidth = 2;
+          context.strokeStyle = '#263d51';
+          context.stroke();
+        }
+        context.fillStyle = '#ffffff';
+        context.font = `600 ${Math.max(8, step * 0.42)}px 'IBM Plex Mono', monospace`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(String(line.id), px, py + 0.5);
+      });
+    }
+  }, [grid, size, events, lines, groups]);
   function locate(event: React.PointerEvent<HTMLCanvasElement>): number {
     const box = event.currentTarget.getBoundingClientRect();
     const x = Math.min(size - 1, Math.max(0, Math.floor((event.clientX - box.left) / box.width * size)));
